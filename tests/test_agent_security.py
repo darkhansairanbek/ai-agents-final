@@ -207,11 +207,32 @@ def test_agent_completed_status(monkeypatch):
     responses = [
         make_response(
             "response_1",
+            [make_tool_call("binary_ab_test", "call_1")]
+        ),
+        make_response(
+            "response_2",
             output_text="The analysis is complete."
         )
     ]
 
     setup_fake_client(monkeypatch, responses)
+
+    def successful_tool(tool_name, arguments):
+        return {
+            "tool_name": tool_name,
+            "success": True,
+            "validated_arguments": {},
+            "result": {
+                "status": "significant",
+                "p_value": 0.03
+            }
+        }
+
+    monkeypatch.setattr(
+        agent,
+        "execute_tool",
+        successful_tool
+    )
 
     result = agent.run_agent(
         "Analyze an A/B test.",
@@ -220,6 +241,8 @@ def test_agent_completed_status(monkeypatch):
 
     assert result["state"]["status"] == "completed"
     assert result["answer"] == "The analysis is complete."
+    assert len(result["state"]["tool_results"]) == 1
+    assert result["state"]["tool_results"][0]["success"] is True
 
 
 def test_agent_unverified_status_for_empty_answer(monkeypatch):

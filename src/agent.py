@@ -92,10 +92,19 @@ def run_agent(
                     "Agent returned an answer, but some tool calls failed"
                 )
 
-            else:
+            elif any(
+                result.get("success") is True
+                for result in state.tool_results
+            ):
                 state.finish(
                     "completed",
-                    "Agent returned a final answer without tool errors"
+                    "Agent returned an answer with successful tool results"
+                )
+
+            else:
+                state.finish(
+                    "unverified",
+                    "Agent returned an answer without successful tool results"
                 )
 
             if return_state:
