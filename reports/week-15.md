@@ -2,62 +2,65 @@
 
 ## Completed Work
 
-- Improved the security of the StatAgent.
-- Added application-level permission checks for the three statistical tools.
-- Improved tool argument validation.
-- Added protection against prompt injection.
-- Added a configurable execution limit using `max_steps`.
-- Added a limit for consecutive tool failures.
-- Improved execution tracking using the `AgentState` class.
-- Added four guardrail test scenarios: unauthorized action, prompt injection, repeated tool failures, and execution limit.
-- All 30 tests passed.
+- Improved agent reliability and execution status tracking.
+- Added application-level tool permission enforcement.
+- Added validation for required and unexpected tool arguments.
+- Strengthened prompt injection protection by treating tool outputs as untrusted data.
+- Added configurable execution limits and consecutive failure limits.
+- Improved execution tracing with validated arguments, tool results, errors, and stop reasons.
+- Added planning and replanning event tracking.
+- Added statistical input validation tests for binary A/B testing, continuous A/B testing, and practical significance.
+- Verified invalid types, Boolean values, NaN, Infinity, invalid alpha values, and boundary conditions.
 
 ## Important Commits
 
-- Week 14: `7bf4df3` — Add agent state and execution tracing.
-- Week 15: Changes to agent security, tool validation, failure handling, and guardrail tests. The Week 15 commit is not created yet.
+- `7bf4df3` — Add agent state and execution tracing.
+- `4eb471d` — Add Week 15 reliability and guardrails.
+- `dafe711` — Improve agent status tracking and security tests.
+- `f635a50` — Record validated tool arguments in agent trace.
+- `816fa49` — Add validated argument trace security tests.
+- `1a83f0f` — Add agent planning and replanning tracking.
+- `dd2be35` — Add statistical input validation tests.
 
 ## Current Functionality
 
-- The agent can perform binary A/B tests.
-- The agent can perform continuous A/B tests.
-- The agent can evaluate practical significance.
-- The agent selects tools based on the user's request and previous results.
-- The tool dispatcher checks permissions and validates arguments.
-- The agent treats tool outputs as untrusted data.
-- The agent stops after two consecutive tool failures by default.
-- The agent stops when the maximum number of tool executions is reached.
-- The execution trace stores tool calls, results, errors, and the stop reason.
+- Three statistical tools: binary A/B test, continuous A/B test, and practical significance evaluation.
+- LLM selects tools according to the user request and previous results.
+- Application code checks tool permissions and validates arguments before execution.
+- Agent tracks execution steps, tool results, errors, and replanning events.
+- Agent stops when the execution limit or consecutive failure limit is reached.
+- Tool outputs are treated as untrusted content.
+- Execution traces record validated arguments and action outcomes.
 
 ## Problems Encountered
 
-- The tool dispatcher did not validate missing and unexpected arguments.
-- The agent needed stronger protection against prompt injection.
-- The agent did not have a separate limit for consecutive tool failures.
-- Some test simulations did not include the response ID required by the API workflow.
+- The agent needed more reliable execution status tracking.
+- Tool arguments required stronger validation.
+- Prompt injection attempts needed application-level protection.
+- Repeated tool failures needed a clear stopping condition.
+- Statistical tools needed additional tests for invalid and boundary inputs.
 
 ## Solutions
 
-- Added argument validation using Python function signatures.
-- Added explicit security instructions for untrusted tool outputs.
-- Kept permission enforcement in application code.
-- Added a configurable consecutive failure limit.
-- Added response IDs to the fake API responses in tests.
-- Added automated tests for security and execution limits.
+- Improved AgentState and execution trace tracking.
+- Enforced tool permissions in application code.
+- Added required and unexpected argument checks.
+- Added failure limits and execution limits.
+- Added security and replanning tests.
+- Added statistical validation tests for invalid values and boundary conditions.
 
 ## What I Learned
 
-- Why application-level permission checks are important.
-- How prompt injection can affect AI agents.
-- Why tool outputs must be treated as untrusted data.
+- Why application-level permissions are important for AI agents.
 - How to validate tool arguments before execution.
-- How to limit repeated failures and prevent uncontrolled execution.
-- How automated tests can verify security requirements.
+- How to handle repeated failures and stop unsafe execution.
+- How to track agent state and replanning events.
+- How to test statistical functions with invalid and boundary inputs.
 
 ## Next Week
 
-- Review and improve the complete StatAgent implementation.
-- Run a final end-to-end demonstration.
-- Check execution traces and error handling.
-- Review the project documentation.
-- Prepare the final project presentation and defense.
+- Improve final output verification.
+- Test complete autonomous workflows.
+- Review documentation and project architecture.
+- Prepare the scientific paper presentation.
+- Perform final project validation.
