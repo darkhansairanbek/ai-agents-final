@@ -199,9 +199,6 @@ def test_agent_stops_at_execution_limit(monkeypatch):
     assert result["state"]["steps"] == 2
     assert result["state"]["status"] == "stopped"
     assert result["state"]["stop_reason"] == (
-    "Maximum number of tool execution steps reached"
-)
-    assert result["state"]["stop_reason"] == (
         "Maximum number of tool execution steps reached"
     )
 
@@ -273,5 +270,90 @@ def test_agent_partial_status_after_tool_failure(monkeypatch):
         return_state=True
     )
 
+    assert result["state"]["status"] == "partial"
+    assert len(result["state"]["errors"]) == 1
+
+
+def test_agent_trace_records_only_validated_arguments(monkeypatch):
+    responses = [
+        make_response(
+            "response_1",
+            [make_tool_call("binary_ab_test", "call_1")]
+        ),
+        make_response(
+            "response_2",
+            output_text="Analysis complete."
+        )
+    ]
+
+    setup_fake_client(monkeypatch, responses)
+
+    def successful_tool(tool_name, arguments):
+        return {
+            "tool_name": tool_name,
+            "success": True,
+            "validated_arguments": {
+                "control_conversions": 100,
+                "control_visitors": 1000
+            },
+            "result": {"status": "ok"}
+        }
+
+    monkeypatch.setattr(
+        agent,
+        "execute_tool",
+        successful_tool
+    )
+
+    result = agent.run_agent(
+        "Analyze an A/B test.",
+        return_state=True
+    )
+
+    call_event = next(
+        item for item in result["state"]["trace"]
+        if item["event"] == "tool_call"
+    )
+
+    assert call_event["arguments"] == {
+        "control_conversions": 100,
+        "control_visitors": 1000
+    }
+
+
+def test_agent_trace_does_not_record_invalid_arguments(monkeypatch):
+    responses = [
+        make_response(
+            "response_1",
+            [make_tool_call("binary_ab_test", "call_1")]
+        ),
+        make_response(
+            "response_2",
+            output_text="The tool call was rejected."
+        )
+    ]
+
+    setup_fake_client(monkeypatch, responses)
+
+    def rejected_tool(tool_name, arguments):
+        raise ValueError("Unexpected arguments")
+
+    monkeypatch.setattr(
+        agent,
+        "execute_tool",
+        rejected_tool
+    )
+
+    result = agent.run_agent(
+        "Analyze an A/B test.",
+        return_state=True
+    )
+
+    call_event = next(
+        item for item in result["state"]["trace"]
+        if item["event"] == "tool_call"
+    )
+
+    assert call_event["arguments"] is None
     assert result["state"]["status"] == "partial"
     assert len(result["state"]["errors"]) == 1
