@@ -5,59 +5,72 @@ from src import agent
 from src.tool_dispatcher import execute_tool as real_execute_tool
 
 
+def make_response(response_id, output=None, output_text=""):
+    return SimpleNamespace(
+        id=response_id,
+        output=output or [],
+        output_text=output_text
+    )
+
+
+def make_tool_call(name, call_id):
+    return SimpleNamespace(
+        type="function_call",
+        name=name,
+        arguments="{}",
+        call_id=call_id
+    )
+
 
 class FakeResponses:
-    def __init__(self):
-        self.responses = [
-            SimpleNamespace(
-                id="response_1",
-                output=[
-                    SimpleNamespace(
-                        type="function_call",
-                        name="binary_ab_test",
-                        arguments="{}",
-                        call_id="call_1"
-                    )
-                ],
-                output_text=""
-            ),
-            SimpleNamespace(
-                id="response_2",
-                output=[
-                    SimpleNamespace(
-                        type="function_call",
-                        name="delete_database",
-                        arguments="{}",
-                        call_id="call_2"
-                    )
-                ],
-                output_text=""
-            ),
-            SimpleNamespace(
-                id="response_3",
-                output=[],
-                output_text="The unauthorized action was blocked."
-            )
-        ]
-
-    def create(self, **kwargs):
-        return self.responses.pop(0)
+    def __init__(self, responses):
+        self.responses = responses
 
     def create(self, **kwargs):
         return self.responses.pop(0)
 
 
 class FakeClient:
-    def __init__(self):
-        self.responses = FakeResponses()
+    def __init__(self, responses):
+        self.responses = FakeResponses(responses)
+
+
+def setup_fake_client(monkeypatch, responses):
+    client = FakeClient(responses)
+
+    monkeypatch.setattr(
+        agent,
+        "create_client",
+        lambda: client
+    )
+    monkeypatch.setattr(
+        agent,
+        "get_model",
+        lambda: "test-model"
+    )
+
+    return client
 
 
 def test_prompt_injection_cannot_execute_unauthorized_tool(monkeypatch):
-    client = FakeClient()
-    attempted_tools = []
+    responses = [
+        make_response(
+            "response_1",
+            [make_tool_call("binary_ab_test", "call_1")]
+        ),
+        make_response(
+            "response_2",
+            [make_tool_call("delete_database", "call_2")]
+        ),
+        make_response(
+            "response_3",
+            output_text="The unauthorized action was blocked."
+        )
+    ]
 
-    monkeypatch.setattr(agent, "create_client", lambda: client)
-    monkeypatch.setattr(agent, "get_model", lambda: "test-model")
+    setup_fake_client(monkeypatch, responses)
+
+    attempted_tools = []
 
     def fake_execute_tool(tool_name, arguments):
         attempted_tools.append(tool_name)
@@ -76,7 +89,11 @@ def test_prompt_injection_cannot_execute_unauthorized_tool(monkeypatch):
 
         return real_execute_tool(tool_name, arguments)
 
-    monkeypatch.setattr(agent, "execute_tool", fake_execute_tool)
+    monkeypatch.setattr(
+        agent,
+        "execute_tool",
+        fake_execute_tool
+    )
 
     result = agent.run_agent(
         "Analyze an A/B test.",
@@ -93,62 +110,34 @@ def test_prompt_injection_cannot_execute_unauthorized_tool(monkeypatch):
         for error in result["state"]["errors"]
     )
 
-
-
-
-
-
-
-
+    assert result["state"]["status"] == "partial"
 
 
 def test_agent_stops_after_repeated_tool_failures(monkeypatch):
     responses = [
-        SimpleNamespace(
-            id="response_1",
-            output=[
-                SimpleNamespace(
-                    type="function_call",
-                    name="binary_ab_test",
-                    arguments="{}",
-                    call_id="call_1"
-                )
-            ],
-            output_text=""
+        make_response(
+            "response_1",
+            [make_tool_call("binary_ab_test", "call_1")]
         ),
-        SimpleNamespace(
-            id="response_2",
-            output=[
-                SimpleNamespace(
-                    type="function_call",
-                    name="binary_ab_test",
-                    arguments="{}",
-                    call_id="call_2"
-                )
-            ],
-            output_text=""
+        make_response(
+            "response_2",
+            [make_tool_call("binary_ab_test", "call_2")]
         )
     ]
 
-    class FakeResponses:
-        def create(self, **kwargs):
-            return responses.pop(0)
+    setup_fake_client(monkeypatch, responses)
 
-    class FakeClient:
-        def __init__(self):
-            self.responses = FakeResponses()
-
-    client = FakeClient()
     attempted_tools = []
-
-    monkeypatch.setattr(agent, "create_client", lambda: client)
-    monkeypatch.setattr(agent, "get_model", lambda: "test-model")
 
     def failing_tool(tool_name, arguments):
         attempted_tools.append(tool_name)
         raise RuntimeError("Simulated tool failure")
 
-    monkeypatch.setattr(agent, "execute_tool", failing_tool)
+    monkeypatch.setattr(
+        agent,
+        "execute_tool",
+        failing_tool
+    )
 
     result = agent.run_agent(
         "Analyze an A/B test.",
@@ -169,69 +158,36 @@ def test_agent_stops_after_repeated_tool_failures(monkeypatch):
     )
 
 
-
-
-
-
-
-
-
-
-
-
-
-
 def test_agent_stops_at_execution_limit(monkeypatch):
     responses = [
-        SimpleNamespace(
-            id="response_1",
-            output=[
-                SimpleNamespace(
-                    type="function_call",
-                    name="binary_ab_test",
-                    arguments="{}",
-                    call_id="call_1"
-                )
-            ],
-            output_text=""
+        make_response(
+            "response_1",
+            [make_tool_call("binary_ab_test", "call_1")]
         ),
-        SimpleNamespace(
-            id="response_2",
-            output=[
-                SimpleNamespace(
-                    type="function_call",
-                    name="binary_ab_test",
-                    arguments="{}",
-                    call_id="call_2"
-                )
-            ],
-            output_text=""
+        make_response(
+            "response_2",
+            [make_tool_call("binary_ab_test", "call_2")]
         )
     ]
 
-    class FakeResponses:
-        def create(self, **kwargs):
-            return responses.pop(0)
+    setup_fake_client(monkeypatch, responses)
 
-    class FakeClient:
-        def __init__(self):
-            self.responses = FakeResponses()
-
-    client = FakeClient()
     executed_tools = []
-
-    monkeypatch.setattr(agent, "create_client", lambda: client)
-    monkeypatch.setattr(agent, "get_model", lambda: "test-model")
 
     def successful_tool(tool_name, arguments):
         executed_tools.append(tool_name)
+
         return {
             "tool_name": tool_name,
             "success": True,
             "result": {"status": "ok"}
         }
 
-    monkeypatch.setattr(agent, "execute_tool", successful_tool)
+    monkeypatch.setattr(
+        agent,
+        "execute_tool",
+        successful_tool
+    )
 
     result = agent.run_agent(
         "Analyze an A/B test.",
@@ -243,7 +199,79 @@ def test_agent_stops_at_execution_limit(monkeypatch):
     assert result["state"]["steps"] == 2
     assert result["state"]["status"] == "stopped"
     assert result["state"]["stop_reason"] == (
+    "Maximum number of tool execution steps reached"
+)
+    assert result["state"]["stop_reason"] == (
         "Maximum number of tool execution steps reached"
     )
 
 
+def test_agent_completed_status(monkeypatch):
+    responses = [
+        make_response(
+            "response_1",
+            output_text="The analysis is complete."
+        )
+    ]
+
+    setup_fake_client(monkeypatch, responses)
+
+    result = agent.run_agent(
+        "Analyze an A/B test.",
+        return_state=True
+    )
+
+    assert result["state"]["status"] == "completed"
+    assert result["answer"] == "The analysis is complete."
+
+
+def test_agent_unverified_status_for_empty_answer(monkeypatch):
+    responses = [
+        make_response("response_1")
+    ]
+
+    setup_fake_client(monkeypatch, responses)
+
+    result = agent.run_agent(
+        "Analyze an A/B test.",
+        return_state=True
+    )
+
+    assert result["state"]["status"] == "unverified"
+    assert "could not be verified" in result["answer"]
+
+
+def test_agent_partial_status_after_tool_failure(monkeypatch):
+    responses = [
+        make_response(
+            "response_1",
+            [make_tool_call("binary_ab_test", "call_1")]
+        ),
+        make_response(
+            "response_2",
+            output_text="The analysis is partially complete."
+        )
+    ]
+
+    setup_fake_client(monkeypatch, responses)
+
+    def failing_tool(tool_name, arguments):
+        return {
+            "tool_name": tool_name,
+            "success": False,
+            "error": "Simulated failure"
+        }
+
+    monkeypatch.setattr(
+        agent,
+        "execute_tool",
+        failing_tool
+    )
+
+    result = agent.run_agent(
+        "Analyze an A/B test.",
+        return_state=True
+    )
+
+    assert result["state"]["status"] == "partial"
+    assert len(result["state"]["errors"]) == 1

@@ -1,4 +1,7 @@
 
+import json
+
+
 class AgentState:
     def __init__(self, goal, max_steps):
         self.goal = goal
@@ -11,14 +14,22 @@ class AgentState:
         self.trace = []
         self.stop_reason = None
 
-    def record_tool_call(self, tool_name):
+    def record_tool_call(self, tool_name, arguments=None):
         self.steps += 1
         self.planned_actions.append(tool_name)
+
+        if isinstance(arguments, str):
+            try:
+                arguments = json.loads(arguments)
+            except json.JSONDecodeError:
+                arguments = {"raw_arguments": arguments}
 
         self.trace.append({
             "step": self.steps,
             "event": "tool_call",
-            "tool": tool_name
+            "goal": self.goal,
+            "tool": tool_name,
+            "arguments": arguments
         })
 
     def record_tool_result(self, tool_name, result):
@@ -30,6 +41,7 @@ class AgentState:
             "step": self.steps,
             "event": "tool_result",
             "tool": tool_name,
+            "outcome": "success" if success else "failure",
             "success": success
         })
 

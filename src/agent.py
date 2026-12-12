@@ -73,12 +73,30 @@ def run_agent(
         ]
 
         if not function_calls:
-            answer = response.output_text
+            answer = response.output_text or ""
 
-            state.finish(
-                "completed",
-                "Agent returned a final answer"
-            )
+            if not answer.strip():
+                state.finish(
+                    "unverified",
+                    "Agent returned an empty final answer"
+                )
+
+                answer = (
+                    "The result could not be verified "
+                    "because the final answer was empty."
+                )
+
+            elif state.errors:
+                state.finish(
+                    "partial",
+                    "Agent returned an answer, but some tool calls failed"
+                )
+
+            else:
+                state.finish(
+                    "completed",
+                    "Agent returned a final answer without tool errors"
+                )
 
             if return_state:
                 return {
@@ -94,7 +112,10 @@ def run_agent(
             if state.steps >= max_steps:
                 break
 
-            state.record_tool_call(call.name)
+            state.record_tool_call(
+                call.name,
+                call.arguments
+            )
 
             try:
                 result = execute_tool(

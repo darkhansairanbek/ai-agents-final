@@ -1,3 +1,4 @@
+
 from src.agent_state import AgentState
 
 
@@ -15,6 +16,21 @@ def test_record_tool_call():
 
     assert state.steps == 1
     assert state.planned_actions == ["binary_ab_test"]
+
+
+def test_record_tool_call_with_arguments():
+    state = AgentState("Run A/B test", 5)
+
+    state.record_tool_call(
+        "binary_ab_test",
+        '{"control_conversions": 100}'
+    )
+
+    event = state.trace[0]
+
+    assert event["goal"] == "Run A/B test"
+    assert event["tool"] == "binary_ab_test"
+    assert event["arguments"]["control_conversions"] == 100
 
 
 def test_successful_result():
@@ -66,3 +82,14 @@ def test_execution_trace():
         "tool_result",
         "agent_stopped"
     ]
+
+
+def test_tool_result_trace_outcome():
+    state = AgentState("Run A/B test", 5)
+
+    state.record_tool_result(
+        "binary_ab_test",
+        {"success": False, "error": "Bad data"}
+    )
+
+    assert state.trace[0]["outcome"] == "failure"
