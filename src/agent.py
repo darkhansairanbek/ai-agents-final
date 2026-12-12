@@ -112,11 +112,6 @@ def run_agent(
             if state.steps >= max_steps:
                 break
 
-            state.record_tool_call(
-                call.name,
-                call.arguments
-            )
-
             try:
                 result = execute_tool(
                     call.name,
@@ -128,6 +123,15 @@ def run_agent(
                     "success": False,
                     "error": str(error)
                 }
+
+            validated_arguments = result.get(
+                "validated_arguments"
+            )
+
+            state.record_tool_call(
+                call.name,
+                validated_arguments
+            )
 
             state.record_tool_result(
                 call.name,

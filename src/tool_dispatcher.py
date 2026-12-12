@@ -15,7 +15,7 @@ TOOL_FUNCTIONS = {
 }
 
 
-def execute_tool(tool_name, arguments):
+def validate_tool_arguments(tool_name, arguments):
     if not is_tool_allowed(tool_name):
         raise PermissionError(
             f"Permission denied for tool: {tool_name}"
@@ -57,16 +57,31 @@ def execute_tool(tool_name, arguments):
             f"Missing required arguments: {sorted(missing)}"
         )
 
+    return arguments
+
+
+def execute_tool(tool_name, arguments):
+    validated_arguments = validate_tool_arguments(
+        tool_name,
+        arguments
+    )
+
+    function = TOOL_FUNCTIONS[tool_name]
+
     try:
-        result = function(**arguments)
+        result = function(**validated_arguments)
+
         return {
             "tool_name": tool_name,
             "success": True,
+            "validated_arguments": validated_arguments,
             "result": result
         }
+
     except (TypeError, ValueError) as error:
         return {
             "tool_name": tool_name,
             "success": False,
+            "validated_arguments": validated_arguments,
             "error": str(error)
         }
