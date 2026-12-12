@@ -5,6 +5,7 @@ from src.llm_client import create_client, get_model
 from src.agent_tools import STATISTICAL_TOOLS
 from src.tool_dispatcher import execute_tool
 from src.agent_state import AgentState
+from src.output_verifier import verify_output
 
 
 def run_agent(
@@ -44,9 +45,9 @@ def run_agent(
         "Only use the statistical tools explicitly provided "
         "to you. Never attempt unauthorized actions. "
 
-        "If a tool fails, consider another valid "
-        "approach or explain why the task cannot "
-        "be completed. Do not invent results."
+        "If a tool fails or its output is not verified, "
+        "consider another valid approach or explain why "
+        "the task cannot be completed. Do not invent results."
     )
 
     response = client.responses.create(
@@ -89,22 +90,24 @@ def run_agent(
             elif state.errors:
                 state.finish(
                     "partial",
-                    "Agent returned an answer, but some tool calls failed"
+                    "Agent returned an answer, but some tool calls "
+                    "failed or their outputs were not verified"
                 )
 
             elif any(
                 result.get("success") is True
+                and result.get("verification", {}).get("verified") is True
                 for result in state.tool_results
             ):
                 state.finish(
                     "completed",
-                    "Agent returned an answer with successful tool results"
+                    "Agent returned an answer with verified tool results"
                 )
 
             else:
                 state.finish(
                     "unverified",
-                    "Agent returned an answer without successful tool results"
+                    "Agent returned an answer without verified tool results"
                 )
 
             if return_state:
@@ -127,12 +130,26 @@ def run_agent(
                     call.name,
                     call.arguments
                 )
+
             except Exception as error:
                 result = {
                     "tool_name": call.name,
                     "success": False,
                     "error": str(error)
                 }
+
+            # Verify successful tool results
+            if result.get("success") is True:
+                verification = verify_output(result)
+
+                result["verification"] = verification
+
+                if not verification["verified"]:
+                    result["success"] = False
+                    result["error"] = (
+                        "Output verification failed: "
+                        + "; ".join(verification["errors"])
+                    )
 
             validated_arguments = result.get(
                 "validated_arguments"
@@ -148,8 +165,9 @@ def run_agent(
                 result
             )
 
-            if result.get("success", False):
+            if result.get("success") is True:
                 consecutive_failures = 0
+
             else:
                 consecutive_failures += 1
 
