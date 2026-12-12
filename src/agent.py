@@ -107,6 +107,7 @@ def run_agent(
             return answer
 
         tool_outputs = []
+        replan_reason = None
 
         for call in function_calls:
             if state.steps >= max_steps:
@@ -143,6 +144,11 @@ def run_agent(
             else:
                 consecutive_failures += 1
 
+                replan_reason = (
+                    f"Tool {call.name} failed: "
+                    f"{result.get('error', 'Unknown error')}"
+                )
+
             if consecutive_failures >= max_consecutive_failures:
                 state.finish(
                     "failed",
@@ -170,6 +176,9 @@ def run_agent(
 
         if state.steps >= max_steps:
             break
+
+        if replan_reason:
+            state.record_replan(replan_reason)
 
         response = client.responses.create(
             model=model,

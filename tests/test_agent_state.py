@@ -93,3 +93,73 @@ def test_tool_result_trace_outcome():
     )
 
     assert state.trace[0]["outcome"] == "failure"
+
+
+
+
+
+
+
+
+
+
+
+
+def test_plan_tracks_successful_action():
+    state = AgentState("Run A/B test", 5)
+
+    state.record_tool_call(
+        "binary_ab_test",
+        {"control_conversions": 100}
+    )
+
+    state.record_tool_result(
+        "binary_ab_test",
+        {"success": True, "result": {}}
+    )
+
+    assert len(state.plan) == 1
+    assert state.plan[0]["tool"] == "binary_ab_test"
+    assert state.plan[0]["status"] == "completed"
+
+
+def test_plan_tracks_failed_action():
+    state = AgentState("Run A/B test", 5)
+
+    state.record_tool_call("binary_ab_test")
+
+    state.record_tool_result(
+        "binary_ab_test",
+        {"success": False, "error": "Bad data"}
+    )
+
+    assert state.plan[0]["status"] == "failed"
+
+
+def test_record_replan():
+    state = AgentState("Run A/B test", 5)
+
+    state.record_replan("Previous tool failed")
+
+    assert state.trace[-1]["event"] == "replan"
+    assert state.trace[-1]["reason"] == "Previous tool failed"
+
+
+def test_replan_after_failed_action():
+    state = AgentState("Run A/B test", 5)
+
+    state.record_tool_call("binary_ab_test")
+    state.record_tool_result(
+        "binary_ab_test",
+        {"success": False, "error": "Bad data"}
+    )
+    state.record_replan("Previous tool failed")
+
+    events = [item["event"] for item in state.trace]
+
+    assert events == [
+        "tool_call",
+        "tool_result",
+        "replan"
+    ]
+    assert state.plan[0]["status"] == "failed"

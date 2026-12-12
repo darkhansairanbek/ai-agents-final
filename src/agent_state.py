@@ -8,7 +8,10 @@ class AgentState:
         self.max_steps = max_steps
         self.status = "running"
         self.steps = 0
+
         self.planned_actions = []
+        self.plan = []
+
         self.tool_results = []
         self.errors = []
         self.trace = []
@@ -24,6 +27,15 @@ class AgentState:
             except json.JSONDecodeError:
                 arguments = {"raw_arguments": arguments}
 
+        action = {
+            "step": self.steps,
+            "tool": tool_name,
+            "arguments": arguments,
+            "status": "pending"
+        }
+
+        self.plan.append(action)
+
         self.trace.append({
             "step": self.steps,
             "event": "tool_call",
@@ -36,6 +48,16 @@ class AgentState:
         self.tool_results.append(result)
 
         success = result.get("success", False)
+
+        for action in reversed(self.plan):
+            if (
+                action["tool"] == tool_name
+                and action["status"] == "pending"
+            ):
+                action["status"] = (
+                    "completed" if success else "failed"
+                )
+                break
 
         self.trace.append({
             "step": self.steps,
@@ -50,6 +72,13 @@ class AgentState:
                 "tool": tool_name,
                 "error": result.get("error", "Unknown error")
             })
+
+    def record_replan(self, reason):
+        self.trace.append({
+            "step": self.steps,
+            "event": "replan",
+            "reason": reason
+        })
 
     def finish(self, status, reason):
         self.status = status
@@ -68,6 +97,7 @@ class AgentState:
             "steps": self.steps,
             "max_steps": self.max_steps,
             "planned_actions": self.planned_actions,
+            "plan": self.plan,
             "tool_results": self.tool_results,
             "errors": self.errors,
             "trace": self.trace,
