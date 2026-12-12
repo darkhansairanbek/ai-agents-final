@@ -17,6 +17,19 @@ def _has_valid_probability(value):
     )
 
 
+def _is_close(first, second):
+    return (
+        _is_finite_number(first)
+        and _is_finite_number(second)
+        and math.isclose(
+            first,
+            second,
+            rel_tol=1e-9,
+            abs_tol=1e-12
+        )
+    )
+
+
 def verify_output(tool_result):
     """
     Verify the structure and consistency of statistical tool results.
@@ -74,6 +87,13 @@ def verify_output(tool_result):
                 "conversion_b"
             })
 
+            required_arguments = {
+                "successes_a",
+                "total_a",
+                "successes_b",
+                "total_b"
+            }
+
         else:
             required_fields.update({
                 "mean_a",
@@ -82,13 +102,30 @@ def verify_output(tool_result):
                 "degrees_of_freedom"
             })
 
+            required_arguments = {
+                "mean_a",
+                "std_a",
+                "n_a",
+                "mean_b",
+                "std_b",
+                "n_b"
+            }
+
         missing = required_fields - set(result)
+        missing_arguments = required_arguments - set(arguments)
 
         if missing:
             errors.append(
                 f"Missing fields: {sorted(missing)}"
             )
 
+        if missing_arguments:
+            errors.append(
+                f"Missing validated arguments: "
+                f"{sorted(missing_arguments)}"
+            )
+
+        if missing or missing_arguments:
             return {
                 "verified": False,
                 "errors": errors
@@ -116,21 +153,23 @@ def verify_output(tool_result):
         # Validate confidence interval
         interval = result["confidence_interval"]
 
-        if (
-            not isinstance(interval, (list, tuple))
-            or len(interval) != 2
-            or not all(
+        interval_valid = (
+            isinstance(interval, (list, tuple))
+            and len(interval) == 2
+            and all(
                 _is_finite_number(value)
                 for value in interval
             )
-            or interval[0] > interval[1]
-        ):
+            and interval[0] <= interval[1]
+        )
+
+        if not interval_valid:
             errors.append(
                 "confidence_interval must contain "
                 "two finite numbers in ascending order"
             )
 
-        # Validate significance
+        # Validate statistical significance
         significant = result["statistically_significant"]
 
         if type(significant) is not bool:
@@ -138,7 +177,6 @@ def verify_output(tool_result):
                 "statistically_significant must be a boolean"
             )
 
-        # Validate alpha
         alpha = arguments.get("alpha", 0.05)
 
         if (
@@ -152,14 +190,144 @@ def verify_output(tool_result):
         elif (
             type(significant) is bool
             and _has_valid_probability(p_value)
+            and significant != (p_value < alpha)
         ):
-            expected = p_value < alpha
+            errors.append(
+                "statistically_significant is inconsistent "
+                "with p_value and alpha"
+            )
 
-            if significant != expected:
+        # Verify binary A/B test consistency
+        if tool_name == "binary_ab_test":
+
+            successes_a = arguments["successes_a"]
+            total_a = arguments["total_a"]
+            successes_b = arguments["successes_b"]
+            total_b = arguments["total_b"]
+
+            valid_counts = (
+                type(successes_a) is int
+                and type(total_a) is int
+                and type(successes_b) is int
+                and type(total_b) is int
+                and total_a > 0
+                and total_b > 0
+                and 0 <= successes_a <= total_a
+                and 0 <= successes_b <= total_b
+            )
+
+            if not valid_counts:
                 errors.append(
-                    "statistically_significant is inconsistent "
-                    "with p_value and alpha"
+                    "Binary test arguments are invalid"
                 )
+
+            elif all(
+                _is_finite_number(result[field])
+                for field in (
+                    "conversion_a",
+                    "conversion_b",
+                    "difference"
+                )
+            ):
+                expected_a = successes_a / total_a
+                expected_b = successes_b / total_b
+                expected_difference = expected_b - expected_a
+
+                if not _is_close(
+                    result["conversion_a"], expected_a
+                ):
+                    errors.append(
+                        "conversion_a is inconsistent "
+                        "with input arguments"
+                    )
+
+                if not _is_close(
+                    result["conversion_b"], expected_b
+                ):
+                    errors.append(
+                        "conversion_b is inconsistent "
+                        "with input arguments"
+                    )
+
+                if not _is_close(
+                    result["difference"], expected_difference
+                ):
+                    errors.append(
+                        "difference is inconsistent "
+                        "with conversion rates"
+                    )
+
+            for field in ("conversion_a", "conversion_b"):
+                value = result[field]
+
+                if (
+                    _is_finite_number(value)
+                    and not 0 <= value <= 1
+                ):
+                    errors.append(
+                        f"{field} must be between 0 and 1"
+                    )
+
+        # Verify continuous A/B test consistency
+        else:
+
+            mean_a = arguments["mean_a"]
+            mean_b = arguments["mean_b"]
+
+            if not all(
+                _is_finite_number(value)
+                for value in (mean_a, mean_b)
+            ):
+                errors.append(
+                    "Continuous test means must be finite numbers"
+                )
+
+            elif _is_finite_number(result["difference"]):
+                expected_difference = mean_b - mean_a
+
+                if not _is_close(
+                    result["difference"], expected_difference
+                ):
+                    errors.append(
+                        "difference is inconsistent "
+                        "with input means"
+                    )
+
+            if (
+                _is_finite_number(result["mean_a"])
+                and not _is_close(result["mean_a"], mean_a)
+            ):
+                errors.append(
+                    "mean_a is inconsistent with input arguments"
+                )
+
+            if (
+                _is_finite_number(result["mean_b"])
+                and not _is_close(result["mean_b"], mean_b)
+            ):
+                errors.append(
+                    "mean_b is inconsistent with input arguments"
+                )
+
+            if (
+                _is_finite_number(result["degrees_of_freedom"])
+                and result["degrees_of_freedom"] <= 0
+            ):
+                errors.append(
+                    "degrees_of_freedom must be positive"
+                )
+
+        # Confidence interval must contain the difference
+        if (
+            interval_valid
+            and _is_finite_number(result["difference"])
+            and not (
+                interval[0] <= result["difference"] <= interval[1]
+            )
+        ):
+            errors.append(
+                "confidence_interval must contain difference"
+            )
 
     # Practical significance
     elif tool_name == "practical_significance":
@@ -171,13 +339,26 @@ def verify_output(tool_result):
             "status"
         }
 
+        required_arguments = {
+            "observed_effect",
+            "minimum_effect"
+        }
+
         missing = required_fields - set(result)
+        missing_arguments = required_arguments - set(arguments)
 
         if missing:
             errors.append(
                 f"Missing fields: {sorted(missing)}"
             )
 
+        if missing_arguments:
+            errors.append(
+                f"Missing validated arguments: "
+                f"{sorted(missing_arguments)}"
+            )
+
+        if missing or missing_arguments:
             return {
                 "verified": False,
                 "errors": errors
@@ -229,6 +410,22 @@ def verify_output(tool_result):
             if status != expected_status:
                 errors.append(
                     "status is inconsistent with the effects"
+                )
+
+            if not _is_close(
+                observed, arguments["observed_effect"]
+            ):
+                errors.append(
+                    "observed_effect is inconsistent "
+                    "with input arguments"
+                )
+
+            if not _is_close(
+                minimum, arguments["minimum_effect"]
+            ):
+                errors.append(
+                    "minimum_effect is inconsistent "
+                    "with input arguments"
                 )
 
     else:
