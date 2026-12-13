@@ -1,3 +1,70 @@
+# StatAgent — AI Statistical A/B Testing Agent
+
+StatAgent is an LLM-powered agent for statistical A/B testing. It interprets requests, selects statistical tools, executes analyses, verifies results, and explains outcomes.
+
+## Features
+
+- Binary A/B testing.
+- Continuous A/B testing.
+- Practical significance evaluation.
+- LLM-based tool selection and execution.
+- Multi-step planning and replanning.
+- Execution state, limits, and stopping conditions.
+- Tool permissions and argument validation.
+- Output verification and execution traces.
+- Automated statistical and security tests.
+- Interactive command-line interface.
+
+## Requirements
+
+- Python 3.10 or newer.
+- API key and model supported by the OpenAI Python client.
+
+## Installation
+
+1. Clone the repository: `git clone https://github.com/darkhansairanbek/ai-agents-final.git`
+2. Enter the project directory.
+3. Create a virtual environment: `python -m venv .venv`
+4. Activate it: `.venv\Scripts\Activate.ps1`
+5. Install dependencies: `python -m pip install -r requirements.txt`
+
+## Configuration
+
+Create a local `.env` file based on `.env.example`.
+Set `LLM_API_KEY` and `LLM_MODEL` inside that file.
+Never commit `.env` or share your API key.
+
+## Run
+
+Start the application with `python -m src.main`.
+Type `exit` or `quit` to stop it.
+
+## Tests
+
+Run Python tests: `python -m pytest -v`
+
+Run repository checks: `npm test` and `npm run validate`.
+
+## Project Structure
+
+- `src/agent.py` — agent orchestration.
+- `src/agent_state.py` — execution state.
+- `src/agent_tools.py` — statistical tool definitions.
+- `src/permissions.py` — permission checks.
+- `src/tool_dispatcher.py` — tool execution.
+- `src/output_verifier.py` — result verification.
+- `src/tools/` — statistical implementations.
+- `src/main.py` — interactive CLI.
+- `tests/` — automated tests.
+- `reports/` — project reports and paper selection.
+
+## Security
+
+Tool arguments are validated and permissions are checked before execution. Agent execution is bounded by a maximum step count. API credentials must not be committed or included in execution traces.
+
+---
+
+
 # AI Agents — Final Project
 
 **CSS 4007 — Artificial Intelligence · Individual project · Your choice of topic**
