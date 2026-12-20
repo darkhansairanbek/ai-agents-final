@@ -9,6 +9,9 @@ def main():
     print("Ask questions about A/B testing and statistical analysis.")
     print("Type 'exit' or 'quit' to stop.\n")
 
+    # Keeps the conversation context between user messages.
+    conversation_response_id = None
+
     while True:
         try:
             user_message = input("You: ").strip()
@@ -25,7 +28,14 @@ def main():
             result = run_agent(
                 user_message,
                 max_steps=5,
-                return_state=True
+                return_state=True,
+                previous_response_id=conversation_response_id
+            )
+
+            # Save the latest response ID for the next user message.
+            conversation_response_id = result.get(
+                "response_id",
+                conversation_response_id
             )
 
             print("StatAgent:", result["answer"])
