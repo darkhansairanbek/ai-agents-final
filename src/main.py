@@ -9,8 +9,11 @@ def main():
     print("Ask questions about A/B testing and statistical analysis.")
     print("Type 'exit' or 'quit' to stop.\n")
 
-    # Keeps the conversation context between user messages.
+    # Stores the conversation context during this CLI session.
     conversation_response_id = None
+
+    # Stores the latest verified statistical data.
+    verified_results = []
 
     while True:
         try:
@@ -32,20 +35,29 @@ def main():
                 previous_response_id=conversation_response_id
             )
 
-            # Save the latest response ID for the next user message.
-            conversation_response_id = result.get(
-                "response_id",
-                conversation_response_id
-            )
+            # Update conversation context.
+            new_response_id = result.get("response_id")
+
+            if new_response_id:
+                conversation_response_id = new_response_id
 
             print("StatAgent:", result["answer"])
 
             state = result.get("state", {})
 
+            # Save only successfully verified tool results.
+            for tool_result in state.get("tool_results", []):
+                if (
+                    tool_result.get("success") is True
+                    and tool_result.get("verification", {}).get("verified") is True
+                ):
+                    verified_results.append(tool_result)
+
             print("\n--- Execution information ---")
             print("Status:", state.get("status", "unknown"))
             print("Steps:", state.get("steps", "unknown"))
             print("Stop reason:", state.get("stop_reason", "unknown"))
+            print("Verified results stored:", len(verified_results))
             print("-" * 50 + "\n")
 
         except KeyboardInterrupt:
