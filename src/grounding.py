@@ -1,6 +1,5 @@
 
-Grounding
- · PY
+
 import json
 import math
 import re
